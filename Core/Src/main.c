@@ -21,7 +21,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-#include <stdio.h>
+
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -45,7 +45,8 @@ CAN_HandleTypeDef hcan1;
 UART_HandleTypeDef huart2;
 
 /* USER CODE BEGIN PV */
-
+CAN_RxHeaderTypeDef RxHeader;
+uint8_t RxData[8];
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
@@ -59,32 +60,27 @@ static void MX_USART2_UART_Init(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-int _write(int file, char *ptr, int len)
-{
-    HAL_UART_Transmit(&huart2, (uint8_t *)ptr, len, HAL_MAX_DELAY);
-    return len;
-}
-
 void CAN_Filter_Config(void)
 {
-    CAN_FilterTypeDef canfilterconfig;
+    CAN_FilterTypeDef filter;
 
-    canfilterconfig.FilterActivation = CAN_FILTER_ENABLE;
-    canfilterconfig.FilterBank = 0;
-    canfilterconfig.FilterFIFOAssignment = CAN_RX_FIFO0;
-    canfilterconfig.FilterIdHigh = (0x101 << 5);
-    canfilterconfig.FilterIdLow = 0x0000;
-    canfilterconfig.FilterMaskIdHigh = (0x7FF << 5);
-    canfilterconfig.FilterMaskIdLow = 0x0000;
-    canfilterconfig.FilterMode = CAN_FILTERMODE_IDMASK;
-    canfilterconfig.FilterScale = CAN_FILTERSCALE_32BIT;
-    canfilterconfig.SlaveStartFilterBank = 14;
+    filter.FilterActivation = CAN_FILTER_ENABLE;
+    filter.FilterBank = 0;
 
-    if (HAL_CAN_ConfigFilter(&hcan1, &canfilterconfig) != HAL_OK)
-    {
-        printf("Node 2 CAN filter config error\r\n");
-        Error_Handler();
-    }
+    filter.FilterFIFOAssignment = CAN_RX_FIFO0;
+
+    filter.FilterIdHigh = (0x101 << 5);
+    filter.FilterIdLow = 0;
+
+    filter.FilterMaskIdHigh = (0x7FF << 5);
+    filter.FilterMaskIdLow = 0;
+
+    filter.FilterMode = CAN_FILTERMODE_IDMASK;
+    filter.FilterScale = CAN_FILTERSCALE_32BIT;
+
+    filter.SlaveStartFilterBank = 14;
+
+    HAL_CAN_ConfigFilter(&hcan1, &filter);
 }
 /* USER CODE END 0 */
 
@@ -120,51 +116,67 @@ int main(void)
   MX_CAN1_Init();
   MX_USART2_UART_Init();
   /* USER CODE BEGIN 2 */
-  CAN_RxHeaderTypeDef RxHeader;
-   uint8_t RxData[8];
+  CAN_Filter_Config();
 
-   CAN_Filter_Config();
-
-   if (HAL_CAN_Start(&hcan1) != HAL_OK)
-   {
-       printf("Node 2: CAN start error\r\n");
-       Error_Handler();
-   }
-
-   printf("Node 2 receiver started\r\n");
-
+  HAL_CAN_Start(&hcan1);
   /* USER CODE END 2 */
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
-  while (1)
-  {
+
     /* USER CODE END WHILE */
-	  if (HAL_CAN_GetRxFifoFillLevel(&hcan1, CAN_RX_FIFO0) > 0)
-	 	      {
-	 	          if (HAL_CAN_GetRxMessage(&hcan1, CAN_RX_FIFO0, &RxHeader, RxData) == HAL_OK)
-	 	          {
-	 	              if (RxHeader.StdId == 0x101 && RxHeader.DLC == 8)
-	 	              {
-	 	                  uint32_t counter = 0;
+	  while (1)
+	  {
+	      if (HAL_CAN_GetRxFifoFillLevel(&hcan1, CAN_RX_FIFO0) > 0)
+	      {
+	          if (HAL_CAN_GetRxMessage(&hcan1,
+	                                   CAN_RX_FIFO0,
+	                                   &RxHeader,
+	                                   RxData) == HAL_OK)
+	          {
+	              if (RxHeader.StdId == 0x101)
+	              {
+	                  if (RxData[0] == 1)
+	                  {
+	                      HAL_GPIO_WritePin(LD2_GPIO_Port,
+	                                        LD2_Pin,
+	                                        GPIO_PIN_SET);
+	                  }
+	                  else
+	                  {
+	                      HAL_GPIO_WritePin(LD2_GPIO_Port,
+	                                        LD2_Pin,
+	                                        GPIO_PIN_RESET);
+	                  }
+	              }
+	          }
+	      }
 
-	 	                  counter |= RxData[0];
-	 	                  counter |= RxData[1] << 8;
-	 	                  counter |= RxData[2] << 16;
-	 	                  counter |= RxData[3] << 24;
-
-	 	                  printf("Node 2 received message ID=0x%03lX counter=%lu data=%c%c%c%c\r\n",
-	 	                         (unsigned long)RxHeader.StdId,
-	 	                         (unsigned long)counter,
-	 	                         RxData[4], RxData[5], RxData[6], RxData[7]);
-
-	 	                  HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_SET);
-	 	                  HAL_Delay(100);
-	 	                  HAL_GPIO_WritePin(GPIOA, GPIO_PIN_5, GPIO_PIN_RESET);
-	 	              }
-	 	          }
-	 	      }
     /* USER CODE BEGIN 3 */
+  }
+  if (HAL_CAN_GetRxFifoFillLevel(&hcan1, CAN_RX_FIFO0) > 0)
+  {
+      if (HAL_CAN_GetRxMessage(&hcan1,
+                               CAN_RX_FIFO0,
+                               &RxHeader,
+                               RxData) == HAL_OK)
+      {
+          if (RxHeader.StdId == 0x101)
+          {
+              if (RxData[0] == 1)
+              {
+                  HAL_GPIO_WritePin(LD2_GPIO_Port,
+                                    LD2_Pin,
+                                    GPIO_PIN_SET);
+              }
+              else
+              {
+                  HAL_GPIO_WritePin(LD2_GPIO_Port,
+                                    LD2_Pin,
+                                    GPIO_PIN_RESET);
+              }
+          }
+      }
   }
   /* USER CODE END 3 */
 }
